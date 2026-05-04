@@ -29,22 +29,106 @@ export async function signup(req, res) {
     password,
   });
 
-  const token = jwt.sign(
+  const accessToken = jwt.sign(
     {
       id: user._id,
     },
     config.JWT_SECRET,
     {
-      expiresIn: "1d",
+      expiresIn: "15m",
     },
   );
+  const refreshToken = jwt.sign(
+    {
+      id: user._id,
+    },
+    config.JWT_SECRET,
+    {
+      expiresIn: "7d",
+    },
+  );
+  res.cookie("refreshToken", refreshToken, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
 
   res.status(201).json({
     message: "User Registerd Successfully",
     user: {
       username: user.username,
       email: user.email,
-      token: token,
+      token: accessToken,
     },
+  });
+}
+
+export async function getMe(req, res) {
+  const token = req.headers.authorization?.split(" ")[1];
+  if (!token) {
+    return res.status(401).json({
+      message: "Token not found",
+    });
+  }
+  const decoded = jwt.verify(token, config.JWT_SECRET);
+  if (!decoded.id) {
+    return res.status(401).json({
+      message: "Unautorized",
+    });
+  }
+  const user = await userModel.findById(decoded.id);
+  res.json({
+    message: "Success",
+    user: {
+      id: user._id,
+      username: user.username,
+      email: user.email,
+    },
+  });
+}
+
+export async function refreshToken(req, res) {
+  const token = req.cookies.refreshToken;
+  if (!token) {
+    return res.status(401).json({
+      message: "Unauthorized",
+    });
+  }
+  const decoded = jwt.verify(token, config.JWT_SECRET);
+  if (!decoded.id) {
+    return res.status(401).json({
+      message: "Unautorized",
+    });
+  }
+
+  const accessToken = jwt.sign(
+    {
+      id: decoded.id,
+    },
+    config.JWT_SECRET,
+    {
+      expiresIn: "15m",
+    },
+  );
+
+  const newRefreshToken = jwt.sign(
+    {
+      id: decoded.id,
+    },
+    config.JWT_SECRET,
+    {
+      expiresIn: "7d",
+    },
+  );
+  res.cookie("refreshToken", newRefreshToken, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "strict",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+  res.status(201).json({
+    message: "User Registerd Successfully",
+    token: accessToken,
   });
 }
